@@ -82,7 +82,7 @@ export default function Home() {
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="e.g., Show me active users"
-                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-purple-500 transition-colors text-gray-900 placeholder:text-gray-500"
+                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg hover:border-gray-400 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all text-gray-900 placeholder:text-gray-500"
                   />
               </div>
           </div>
@@ -96,7 +96,7 @@ export default function Home() {
                           key={index}
                           type="button"
                           onClick={() => setQuery(example.text)}
-                          className="bg-gray-100 hover:bg-purple-600 text-gray-900 hover:text-white border border-gray-200 hover:border-purple-600 px-4 py-2 rounded-full text-sm transition-all duration-200 font-medium"
+                          className="bg-gray-100 hover:bg-blue-100 text-gray-900 border border-gray-200 hover:border-blue-300 px-4 py-2 rounded-full text-sm transition-all duration-200 font-medium"
                       >
                           {example.emoji} {example.text}
                       </button>
