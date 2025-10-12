@@ -70,20 +70,27 @@ export default function Home() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Query Input */}
+          {/* Query Input and Submit Button */}
           <div>
-              <div>
-                  <label htmlFor="query" className="block text-sm font-semibold text-gray-900 mb-2">
-                      Ask a question:
-                  </label>
+              <label htmlFor="query" className="block text-sm font-semibold text-gray-900 mb-2">
+                  Ask a question:
+              </label>
+              <div className="flex gap-2">
                   <input
                       type="text"
                       id="query"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="e.g., Show me active users"
-                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg hover:border-gray-400 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all text-gray-900 placeholder:text-gray-500"
+                      className="flex-1 px-4 py-3 border-2 border-gray-200 rounded-lg hover:border-gray-400 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all text-gray-900 placeholder:text-gray-500"
                   />
+                  <button
+                      type="submit"
+                      disabled={loading}
+                      className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                      {loading ? "Processing..." : "Send Query"}
+                  </button>
               </div>
           </div>
 
@@ -103,15 +110,6 @@ export default function Home() {
                   ))}
               </div>
           </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {loading ? "Processing..." : "Send Query"}
-          </button>
         </form>
 
         {/* Loading Spinner */}
