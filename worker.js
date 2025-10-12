@@ -43,7 +43,8 @@ export default {
         lowerQuery.includes('list') ||
         lowerQuery.includes('show') ||
         lowerQuery.includes('get') ||
-        lowerQuery.includes('active')
+        lowerQuery.includes('active') ||
+        lowerQuery.includes('inactive')
       );
 
       let response;
@@ -53,19 +54,23 @@ export default {
         const numberMatch = query.match(/(\d+)/);
         const limit = numberMatch ? parseInt(numberMatch[1]) : 10;
 
-        // Query D1 database for active users
+        // Determine if asking for inactive users
+        const isInactive = lowerQuery.includes('inactive');
+        const status = isInactive ? 'inactive' : 'active';
+
+        // Query D1 database for users
         const result = await env.DB.prepare(
-          "SELECT * FROM users WHERE status = 'active' ORDER BY lastSeen DESC LIMIT ?"
-        ).bind(limit).all();
+          "SELECT * FROM users WHERE status = ? ORDER BY lastSeen DESC LIMIT ?"
+        ).bind(status, limit).all();
 
         const users = result.results;
         const totalResult = await env.DB.prepare(
-          "SELECT COUNT(*) as total FROM users WHERE status = 'active'"
-        ).first();
+          "SELECT COUNT(*) as total FROM users WHERE status = ?"
+        ).bind(status).first();
 
-        response = `Found ${users.length} active users:\n\n${users.map(u =>
+        response = `Found ${users.length} ${status} users:\n\n${users.map(u =>
           `• ${u.name} (${u.email}) - Last seen: ${new Date(u.lastSeen).toLocaleString()}`
-        ).join('\n')}\n\nTotal active users in database: ${totalResult.total}`;
+        ).join('\n')}\n\nTotal ${status} users in database: ${totalResult.total}`;
 
       } else {
         // Search knowledge base from R2 - automatically search ALL files
