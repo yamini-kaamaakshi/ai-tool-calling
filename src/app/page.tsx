@@ -13,9 +13,9 @@ export default function Home() {
   const exampleQueries = [
     { emoji: "👥", text: "Show me the list of active users" },
     { emoji: "👥", text: "Give me 5 active users" },
-    { emoji: "🏖️", text: "What is data warehouse?" },
-    { emoji: "🏠", text: "What is HTML?" },
-    { emoji: "💰", text: "What is css?" },
+    { emoji: "📊", text: "What is data warehouse?" },
+    { emoji: "🌐", text: "What is HTML?" },
+    { emoji: "🎨", text: "What is css?" },
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -98,7 +98,7 @@ export default function Home() {
                           onClick={() => setQuery(example.text)}
                           className="bg-gray-100 hover:bg-purple-600 text-gray-900 hover:text-white border border-gray-200 hover:border-purple-600 px-4 py-2 rounded-full text-sm transition-all duration-200 font-medium"
                       >
-                          {example.emoji} {example.text.split(" ").slice(0, 3).join(" ")}...
+                          {example.emoji} {example.text}
                       </button>
                   ))}
               </div>
