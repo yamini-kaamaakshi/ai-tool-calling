@@ -1,313 +1,266 @@
-export default {
-  async fetch(request, env) {
-    // Handle CORS preflight
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type",
-        },
-      });
+import { runWithTools } from './runWithTools';
+
+function splitIntoChunks(text, chunkSize = 500) {
+  const chunks = [];
+  const cleanText = text.replace(/\r\n/g, '\n').trim();
+  const paragraphs = cleanText.split('\n\n');
+  let currentChunk = '';
+
+  for (const paragraph of paragraphs) {
+    if (currentChunk.length + paragraph.length > chunkSize && currentChunk.length > 0) {
+      chunks.push(currentChunk.trim());
+      currentChunk = paragraph;
+    } else {
+      currentChunk += (currentChunk ? '\n\n' : '') + paragraph;
     }
-
-    try {
-      // Parse request body
-      let query;
-      try {
-        const body = await request.json();
-        query = body.query;
-      } catch (e) {
-        return new Response(JSON.stringify({ error: "Invalid JSON body. Please provide a JSON body with a 'query' field." }), {
-          status: 400,
-          headers: {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-          },
-        });
-      }
-
-      if (!query) {
-        return new Response(JSON.stringify({ error: "Missing 'query' field in request body" }), {
-          status: 400,
-          headers: {
-            "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-          },
-        });
-      }
-
-      // Check if query is asking for users
-      const lowerQuery = query.toLowerCase();
-      const isUserQuery = lowerQuery.includes('user') && (
-        lowerQuery.includes('list') ||
-        lowerQuery.includes('show') ||
-        lowerQuery.includes('get') ||
-        lowerQuery.includes('active') ||
-        lowerQuery.includes('inactive')
-      );
-
-      let response;
-
-      if (isUserQuery) {
-        // Extract number if specified (e.g., "5 users", "10 active users")
-        const numberMatch = query.match(/(\d+)/);
-        const limit = numberMatch ? parseInt(numberMatch[1]) : 10;
-
-        // Determine if asking for inactive users
-        const isInactive = lowerQuery.includes('inactive');
-        const status = isInactive ? 'inactive' : 'active';
-
-        // Query D1 database for users
-        const result = await env.DB.prepare(
-          "SELECT * FROM users WHERE status = ? ORDER BY lastSeen DESC LIMIT ?"
-        ).bind(status, limit).all();
-
-        const users = result.results;
-        const totalResult = await env.DB.prepare(
-          "SELECT COUNT(*) as total FROM users WHERE status = ?"
-        ).bind(status).first();
-
-        response = `Found ${users.length} ${status} users:\n\n${users.map(u =>
-          `• ${u.name} (${u.email}) - Last seen: ${new Date(u.lastSeen).toLocaleString()}`
-        ).join('\n')}\n\nTotal ${status} users in database: ${totalResult.total}`;
-
-      } else {
-        // Search knowledge base from R2 - automatically search ALL files
-        let found = false;
-        let matchedContent = null;
-        let matchedFileName = null;
-
-        // List all files in the bucket
-        const listed = await env.KNOWLEDGE_BASE.list();
-
-        // Search through all files
-        for (const obj of listed.objects) {
-          try {
-            const object = await env.KNOWLEDGE_BASE.get(obj.key);
-            if (object) {
-              const isPdf = obj.key.toLowerCase().endsWith('.pdf');
-
-              // For PDFs, use AI to extract and answer from the document
-              if (isPdf) {
-                // Check if filename or query suggests this PDF is relevant
-                const filenameMatch = obj.key.toLowerCase().replace(/-|_/g, ' ').includes(lowerQuery.replace(/\s+/g, ' '));
-                const queryKeywords = lowerQuery.split(' ').filter(w => w.length > 3);
-                const filenameKeywords = obj.key.toLowerCase().split(/[-_.]/);
-                const hasCommonKeywords = queryKeywords.some(qw => filenameKeywords.some(fw => fw.includes(qw) || qw.includes(fw)));
-
-                if (filenameMatch || hasCommonKeywords) {
-                  // Use AI to answer the question based on the PDF
-                  try {
-                    const aiResponse = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
-                      messages: [
-                        {
-                          role: "system",
-                          content: `You are a helpful assistant. Answer the user's question based on the document titled "${obj.key}". If you don't have specific information, provide a general answer about the topic.`
-                        },
-                        {
-                          role: "user",
-                          content: `The document is about "${obj.key.replace('.pdf', '').replace(/-|_/g, ' ')}". ${query}`
-                        }
-                      ]
-                    });
-
-                    matchedContent = {
-                      content: aiResponse.response,
-                      isAI: true,
-                      source: obj.key
-                    };
-                    matchedFileName = obj.key;
-                    found = true;
-                    break;
-                  } catch (aiError) {
-                    console.error('AI extraction failed:', aiError);
-                    // Continue to next file if AI fails
-                  }
-                }
-                continue; // Skip text parsing for PDFs
-              }
-
-              // For non-PDF files, proceed with text search
-              const text = await object.text();
-
-              // Try to parse as JSON first
-              let content;
-              let isJson = false;
-              try {
-                content = JSON.parse(text);
-                isJson = true;
-
-                // Check if query matches this JSON document
-                const topicWords = content.topic?.split(' ') || [];
-                const matchesAll = topicWords.every(word => lowerQuery.includes(word));
-                const matchesKeywords = content.keywords?.some(keyword => lowerQuery.includes(keyword)) || false;
-
-                if (matchesAll || matchesKeywords || lowerQuery.includes(content.topic || '')) {
-                  matchedContent = content;
-                  matchedFileName = obj.key;
-                  found = true;
-                  break;
-                }
-              } catch (e) {
-                // Not JSON, treat as plain text
-                isJson = false;
-              }
-
-              // For plain text files, search in content
-              if (!isJson && text.toLowerCase().includes(lowerQuery)) {
-                matchedContent = { content: text, isText: true };
-                matchedFileName = obj.key;
-                found = true;
-                break;
-              }
-
-              // Also check filename match
-              if (obj.key.toLowerCase().includes(lowerQuery)) {
-                matchedContent = isJson ? content : { content: text, isText: true };
-                matchedFileName = obj.key;
-                found = true;
-                break;
-              }
-            }
-          } catch (error) {
-            console.error(`Error reading ${obj.key}:`, error);
-          }
-        }
-
-        if (found && matchedContent) {
-          if (matchedContent.isAI) {
-            // AI-generated response from PDF
-            response = `📄 ${matchedContent.source}:\n\n${matchedContent.content}`;
-          } else if (matchedContent.isText) {
-            // Plain text file
-            response = `📄 Found in ${matchedFileName}:\n\n${matchedContent.content}`;
-          } else {
-            // JSON structured content
-            response = `📚 ${matchedContent.title || matchedFileName}:\n\n${matchedContent.content}`;
-          }
-        } else {
-          // List available files
-          const fileList = listed.objects.map(obj => obj.key).join(', ');
-          response = `I searched the knowledge base but couldn't find specific information about "${query}".\n\nAvailable files: ${fileList || 'No files uploaded yet'}`;
-        }
-      }
-
-      return new Response(JSON.stringify({ response }), {
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": "*",
-        },
-      });
-    } catch (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 500,
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": "*",
-        },
-      });
-    }
-  },
-};
-
-/**
- * Helper function to run AI with tool calling support
- */
-async function runWithTools(ai, model, { messages, tools }) {
-  const maxIterations = 5;
-  let iterations = 0;
-
-  // Convert tools to OpenAI format
-  const toolDefinitions = tools.map(tool => ({
-    type: "function",
-    function: {
-      name: tool.name,
-      description: tool.description,
-      parameters: tool.parameters
-    }
-  }));
-
-  while (iterations < maxIterations) {
-    iterations++;
-
-    // Call AI with current messages and tool definitions
-    let response;
-    try {
-      response = await ai.run(model, {
-        messages,
-        tools: toolDefinitions,
-      });
-    } catch (error) {
-      throw new Error(`AI API Error: ${error.message}`);
-    }
-
-    // Check if response is valid
-    if (!response) {
-      throw new Error("AI returned empty response");
-    }
-
-    // Check if AI wants to call a tool
-    const toolCalls = response.tool_calls;
-
-    if (!toolCalls || toolCalls.length === 0) {
-      // No tool calls, return the final response
-      return response.response || JSON.stringify(response);
-    }
-
-    // Add assistant's response with tool calls to messages
-    messages.push({
-      role: "assistant",
-      content: response.response || "",
-      tool_calls: toolCalls
-    });
-
-    // Execute all tool calls
-    for (const toolCall of toolCalls) {
-      // Handle different tool call formats
-      const functionName = toolCall.function?.name || toolCall.name;
-      const functionArgsRaw = toolCall.function?.arguments || toolCall['arguments'];
-      const toolCallId = toolCall.id || `call_${Date.now()}`;
-
-      if (!functionName) {
-        console.error("Invalid tool call:", toolCall);
-        continue;
-      }
-
-      const tool = tools.find(t => t.name === functionName);
-
-      if (tool) {
-        try {
-          // Parse arguments - they might be a string or object
-          const args = typeof functionArgsRaw === 'string'
-            ? JSON.parse(functionArgsRaw || "{}")
-            : functionArgsRaw || {};
-
-          const result = await tool.function(args);
-
-          // Add tool result to messages
-          messages.push({
-            role: "tool",
-            tool_call_id: toolCallId,
-            name: functionName,
-            content: JSON.stringify(result)
-          });
-        } catch (error) {
-          // Add error result
-          messages.push({
-            role: "tool",
-            tool_call_id: toolCallId,
-            name: functionName,
-            content: JSON.stringify({ error: error.message })
-          });
-        }
-      } else {
-        console.error("Tool not found:", functionName);
-      }
-    }
-
-    // Continue loop to get final response from AI
   }
 
-  return "Maximum iterations reached";
+  if (currentChunk.trim()) {
+    chunks.push(currentChunk.trim());
+  }
+
+  return chunks;
 }
+
+async function processDocuments(env) {
+  const stats = { processed: 0, chunks: 0, errors: [] };
+
+  const list = await env.DOCUMENTS.list();
+  if (list.objects.length === 0) return stats;
+
+  for (const object of list.objects) {
+    try {
+      const file = await env.DOCUMENTS.get(object.key);
+      if (!file) continue;
+
+      const text = await file.text();
+      const chunks = splitIntoChunks(text, 500);
+
+      for (let i = 0; i < chunks.length; i++) {
+        try {
+          const embedding = await env.AI.run('@cf/baai/bge-base-en-v1.5', { text: chunks[i] });
+          const truncatedText = chunks[i].length > 1000 ? chunks[i].substring(0, 1000) + '...' : chunks[i];
+
+          await env.VECTORIZE.upsert([{
+            id: `${object.key}-chunk-${i}`,
+            values: embedding.data[0],
+            metadata: {
+              source: object.key,
+              text: truncatedText,
+              chunkIndex: i,
+              totalChunks: chunks.length,
+              processedAt: new Date().toISOString()
+            }
+          }]);
+
+          stats.chunks++;
+        } catch (error) {
+          stats.errors.push(`Failed chunk ${i} of ${object.key}: ${error instanceof Error ? error.message : 'Unknown'}`);
+        }
+      }
+
+      stats.processed++;
+    } catch (error) {
+      stats.errors.push(`Failed ${object.key}: ${error instanceof Error ? error.message : 'Unknown'}`);
+    }
+  }
+
+  return stats;
+}
+
+/**
+ * Search the company knowledge base using Vectorize semantic search
+ */
+async function searchKnowledgeBase({ query }, env) {
+  console.log(`Searching knowledge base for: ${query}`);
+
+  if (!env?.VECTORIZE) {
+    console.error('Vectorize not configured');
+    return {
+      found: false,
+      message: "Knowledge base not configured. Please run setup-rag.sh to create the Vectorize index and upload documents."
+    };
+  }
+
+  // Generate embedding for the query using Cloudflare AI
+  console.log('Generating embedding for query...');
+  const queryEmbedding = await env.AI.run('@cf/baai/bge-base-en-v1.5', {
+    text: query
+  });
+
+  // Search Vectorize for similar content
+  console.log('Searching Vectorize index...');
+  const results = await env.VECTORIZE.query(queryEmbedding.data[0], {
+    topK: 3,  // Get top 3 most relevant chunks
+    returnMetadata: true
+  });
+
+  if (results.matches.length === 0) {
+    return {
+      found: false,
+      message: "No relevant information found in the knowledge base. Please upload documents to R2 and process them first."
+    };
+  }
+
+  // Return the relevant chunks with source attribution
+  console.log(`Found ${results.matches.length} relevant chunks`);
+  return {
+    found: true,
+    results: results.matches.map(match => ({
+      source: match.metadata?.source || 'unknown',
+      content: match.metadata?.text || '',
+      score: match.score,
+      chunkIndex: match.metadata?.chunkIndex
+    }))
+  };
+}
+
+/**
+ * Get active users from D1 database
+ */
+async function getActiveUsers(
+  { limit = 10, department },
+  env
+) {
+  console.log(`Getting active users (limit: ${limit}, department: ${department || 'all'})`);
+
+  if (env?.DB) {
+    try {
+      let query = "SELECT * FROM users WHERE status = 'active'";
+      const params = [];
+
+      if (department) {
+        query += ' AND department = ?';
+        params.push(department);
+      }
+
+      query += ' ORDER BY lastSeen DESC LIMIT ?';
+      params.push(limit);
+
+      console.log(`Executing D1 query: ${query}`);
+      console.log(`Query params:`, params);
+      const result = await env.DB.prepare(query).bind(...params).all();
+
+      console.log(`D1 returned ${result.results.length} users`);
+      return {
+        source: "database",
+        count: result.results.length,
+        users: result.results,
+      };
+    } catch (error) {
+      console.error('Database error:', error);
+      throw new Error(`Failed to fetch users from database: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  throw new Error('Database not configured. Please check your D1 database binding.');
+}
+
+/**
+ * Main Worker handler
+ */
+export default {
+  async fetch(request, env) {
+    // CORS headers for browser testing
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    };
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { headers: corsHeaders });
+    }
+
+    try {
+      const url = new URL(request.url);
+
+      // Special endpoint: Process documents and create embeddings
+      if (url.pathname === '/process-docs') {
+        const stats = await processDocuments(env);
+        return new Response(JSON.stringify({
+          success: stats.errors.length === 0,
+          message: 'Document processing complete',
+          stats: stats
+        }, null, 2), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Get query from request
+      let userQuery;
+
+      if (request.method === 'POST') {
+        const body = await request.json();
+        userQuery = body.query;
+      } else {
+        userQuery = url.searchParams.get('query') || 'Show me the active users';
+      }
+
+      console.log(`Processing query: ${userQuery}`);
+
+      const model = "@cf/meta/llama-3.1-8b-instruct";
+
+      // Run AI with tool calling
+      const response = await runWithTools(env.AI, model, {
+        messages: [
+          { role: "user", content: userQuery }
+        ],
+        tools: [
+          {
+            name: "getActiveUsers",
+            description: "Gets active users from database. Use ONLY for queries about users, employees, team members, or staff.",
+            parameters: {
+              type: "object",
+              properties: {
+                limit: { type: "number", description: "Maximum number of users to return (default: 10)" },
+                department: { type: "string", description: "Filter by department (e.g., Engineering, Marketing)" }
+              },
+              required: []
+            },
+            function: async (args) => getActiveUsers(args, env)
+          },
+          {
+            name: "searchKnowledgeBase",
+            description: "Searches company documents and knowledge base. Use ONLY for queries about policies, procedures, documentation, or company information. Do NOT use for user queries.",
+            parameters: {
+              type: "object",
+              properties: {
+                query: { type: "string", description: "The search query" }
+              },
+              required: ["query"]
+            },
+            function: async (args) => searchKnowledgeBase(args, env)
+          }
+        ]
+      });
+
+      // Return response
+      return new Response(JSON.stringify({
+        success: true,
+        query: userQuery,
+        response: response.response,
+        toolsUsed: response.toolsUsed,
+        model: model,
+      }, null, 2), {
+        headers: {
+          'Content-Type': 'application/json',
+          ...corsHeaders
+        }
+      });
+
+    } catch (error) {
+      console.error('Error:', error);
+      return new Response(JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }, null, 2), {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+          ...corsHeaders
+        }
+      });
+    }
+  }
+};
