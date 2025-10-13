@@ -13,9 +13,8 @@ export default function Home() {
   const exampleQueries = [
     { emoji: "👥", text: "Show me the list of active users" },
     { emoji: "👤", text: "Show me inactive users" },
-    { emoji: "📊", text: "What is data warehouse?" },
-    { emoji: "🌐", text: "What is HTML?" },
-    { emoji: "🎨", text: "What is css?" },
+    { emoji: "🌤️", text: "What's the weather in Mumbai?" },
+    { emoji: "☁️", text: "Show me the weather in London" },
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {

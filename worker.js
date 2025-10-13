@@ -443,7 +443,7 @@ export default {
         messages: [
           {
             role: "system",
-            content: "You are a helpful assistant. Use the available tools to answer the user's question. When displaying user lists, format them as: 'Name (email)' only. Do not include extra details like dates or departments in the list unless specifically requested."
+            content: "You are a helpful assistant with access to specific tools. IMPORTANT RULES:\n\n1. For general knowledge questions (like 'what is X?', 'explain Y', 'how does Z work'), answer directly from your training. DO NOT call searchKnowledgeBase.\n\n2. ONLY call searchKnowledgeBase for company-specific queries about internal policies, procedures, or documents.\n\n3. When displaying user lists, format them as: 'Name (email)' only.\n\n4. Use getCurrentWeather ONLY for weather queries.\n\n5. Use getActiveUsers ONLY for user/employee queries."
           },
           { role: "user", content: userQuery }
         ],
@@ -492,7 +492,7 @@ export default {
           },
           {
             name: "searchKnowledgeBase",
-            description: "Searches the company knowledge base for information. Use this for queries about company policies, procedures, documentation, or general information.",
+            description: "Searches the company-specific knowledge base. ONLY use this for queries about company policies, internal procedures, company documentation, or company-specific information. DO NOT use this for general knowledge questions (like 'what is X?') - answer those directly from your training.",
             parameters: {
               type: "object",
               properties: {
