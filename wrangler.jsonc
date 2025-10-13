@@ -2,9 +2,13 @@
   "name": "ai-tool-calling-demo",
   "main": "worker.js",
   "compatibility_date": "2024-01-01",
+
+  // Cloudflare Workers AI binding
   "ai": {
     "binding": "AI"
   },
+
+  // D1 Database binding
   "d1_databases": [
     {
       "binding": "DB",
@@ -12,10 +16,31 @@
       "database_id": "03822d68-9689-4741-b6ec-348e1a01105b"
     }
   ],
+
+  // R2 Storage bindings
   "r2_buckets": [
     {
       "binding": "KNOWLEDGE_BASE",
       "bucket_name": "knowledge-base"
     }
-  ]
+    // Commented out - create bucket first with: npx wrangler r2 bucket create documents-bucket
+    // {
+    //   "binding": "DOCUMENTS",
+    //   "bucket_name": "documents-bucket"
+    // }
+  ],
+
+  // Vectorize binding for semantic search (commented out - create index first)
+  // "vectorize": [
+  //   {
+  //     "binding": "VECTORIZE",
+  //     "index_name": "knowledge-base-index"
+  //   }
+  // ],
+
+  // Environment variables
+  // To set the OpenWeather API key:
+  // Production: wrangler secret put OPENWEATHER_API_KEY
+  // Local dev: Create a .dev.vars file with: OPENWEATHER_API_KEY=your_key
+  "vars": {}
 }
