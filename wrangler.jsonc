@@ -1,45 +1,18 @@
 {
-	"name": "ai-tool-calling-openweather",
-	"main": "worker.js",
-	"compatibility_date": "2024-01-01",
-	// Cloudflare Workers AI binding
-	"ai": {
-		"binding": "AI"
-	},
-	// D1 Database binding
-	"d1_databases": [
-		{
-			"binding": "DB",
-			"database_name": "users-database",
-			"database_id": "03822d68-9689-4741-b6ec-348e1a01105b"
-		}
-	],
-	// R2 Storage bindings
-	"r2_buckets": [
-		{
-			"binding": "KNOWLEDGE_BASE",
-			"bucket_name": "knowledge-base"
-		},
-		{
-			"binding": "DOCUMENTS",
-			"bucket_name": "documents-bucket"
-		}
-	],
-	// Vectorize binding for semantic search (commented out - create index first)
-	// "vectorize": [
-	//   {
-	//     "binding": "VECTORIZE",
-	//     "index_name": "knowledge-base-index"
-	//   }
-	// ],
-	// Secrets Store binding
-	"secrets_store_secrets": [
-		{
-			"binding": "OPENWEATHER_API_KEY",
-			"store_id": "8f64a10a92e84cc6845262ef73dc8e03",
-			"secret_name": "OPENWEATHER_API_KEY"
-		}
-	],
-	// Environment variables
-	"vars": {}
+  // Cloudflare Workers configuration (JSON with Comments format)
+  "name": "cloudflare-ai-toolcalling",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2024-04-03",
+  // Workers AI binding
+  "ai": {
+    "binding": "AI"
+  },
+  // Secrets Store binding
+  "secrets_store_secrets": [
+    {
+      "binding": "WEATHER_API_KEY",
+      "store_id": "8f64a10a92e84cc6845262ef73dc8e03",
+      "secret_name": "WEATHER_API_KEY"
+    }
+  ]
 }
