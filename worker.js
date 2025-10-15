@@ -308,10 +308,13 @@ async function getCurrentWeather(
 ) {
   console.log(`Getting weather for: ${city}${country ? ', ' + country : ''}`);
 
-  if (!env?.OPENWEATHER_API_KEY) {
+  // Get API key from environment (set via wrangler secret put)
+  const apiKey = env.OPENWEATHER_API_KEY;
+
+  if (!apiKey) {
     return {
       error: true,
-      message: "OpenWeatherMap API key not configured. Please add OPENWEATHER_API_KEY to your environment variables."
+      message: "OpenWeatherMap API key not configured. Please run: wrangler secret put OPENWEATHER_API_KEY"
     };
   }
 
@@ -325,7 +328,7 @@ async function getCurrentWeather(
   try {
     // Build query with optional country code
     const query = country ? `${city},${country}` : city;
-    const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(query)}&appid=${env.OPENWEATHER_API_KEY}&units=metric`;
+    const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(query)}&appid=${apiKey}&units=metric`;
 
     // Get current weather from OpenWeatherMap API
     const weatherResponse = await fetch(weatherUrl);

@@ -1,5 +1,5 @@
 {
-	"name": "ai-tool-calling-demo",
+	"name": "ai-tool-calling-openweather",
 	"main": "worker.js",
 	"compatibility_date": "2024-01-01",
 	// Cloudflare Workers AI binding
@@ -32,9 +32,14 @@
 	//     "index_name": "knowledge-base-index"
 	//   }
 	// ],
+	// Secrets Store binding
+	"secrets_store_secrets": [
+		{
+			"binding": "OPENWEATHER_API_KEY",
+			"store_id": "8f64a10a92e84cc6845262ef73dc8e03",
+			"secret_name": "OPENWEATHER_API_KEY"
+		}
+	],
 	// Environment variables
-	// To set the OpenWeather API key:
-	// Production: wrangler secret put OPENWEATHER_API_KEY
-	// Local dev: Create a .dev.vars file with: OPENWEATHER_API_KEY=your_key
 	"vars": {}
 }
